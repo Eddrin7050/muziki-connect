@@ -39,7 +39,7 @@ $bookings = $stmt->fetchAll();
     <div class="auth-card">
         <div class="top-bar">
             <p class="brand">Muziki Connect</p>
-            <a href="logout.php" class="logout">Log out</a>
+            <div><a href="browse_instructors.php" class="logout" style="margin-right:12px;">Find an instructor</a><a href="logout.php" class="logout">Log out</a></div>
         </div>
         <h1>Hi, <?= htmlspecialchars($_SESSION['full_name']) ?></h1>
         <p class="subtitle">Your booked lessons</p>

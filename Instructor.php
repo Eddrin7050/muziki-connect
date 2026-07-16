@@ -30,10 +30,44 @@ class Instructor extends User
         ];
     }
 
+    /**
+     * Overrides User::register(). First creates the base users row
+     * (via parent), then creates the matching instructors row so the
+     * instructor is actually bookable, and links their chosen instruments.
+     */
+    public function register(string $phone, string $password, array $instrumentIds = []): bool
+    {
+        if (!parent::register($phone, $password)) {
+            return false;
+        }
+
+        $stmt = $this->db->prepare(
+            "INSERT INTO instructors (user_id, bio, experience_years, hourly_rate)
+             VALUES (:uid, :bio, :exp, :rate)"
+        );
+        $result = $stmt->execute([
+            'uid' => $this->getUserId(),
+            'bio' => $this->bio,
+            'exp' => $this->experienceYears,
+            'rate' => $this->hourlyRate,
+        ]);
+
+        if (!$result) {
+            return false;
+        }
+
+        $instructorId = (int) $this->db->lastInsertId();
+
+        foreach ($instrumentIds as $instrumentId) {
+            $this->addInstrument($instructorId, (int) $instrumentId);
+        }
+
+        return true;
+    }
+
     public function addInstrument(int $instructorId, int $instrumentId): bool
     {
-        $db = Database::getInstance()->getConnection();
-        $stmt = $db->prepare(
+        $stmt = $this->db->prepare(
             "INSERT INTO instructor_instruments (instructor_id, instrument_id) VALUES (:iid, :inst_id)"
         );
         return $stmt->execute(['iid' => $instructorId, 'inst_id' => $instrumentId]);

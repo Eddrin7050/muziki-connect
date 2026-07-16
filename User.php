@@ -14,7 +14,7 @@ abstract class User
     protected string $fullName;
     protected string $email;
     protected string $role;
-    private PDO $db;
+    protected PDO $db;
     private Encryptor $encryptor;
 
     public function __construct(string $fullName, string $email, string $role)
@@ -81,5 +81,10 @@ abstract class User
     public function getRole(): string
     {
         return $this->role;
+    }
+
+    public function getUserId(): int
+    {
+        return $this->userId;
     }
 }

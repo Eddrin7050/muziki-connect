@@ -3,6 +3,9 @@ require_once 'config.php';
 
 $errors = [];
 $success = false;
+$instrumentsList = Database::getInstance()->getConnection()
+    ->query("SELECT instrument_id, instrument_name FROM instruments ORDER BY instrument_name")
+    ->fetchAll();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $fullName = trim($_POST['full_name'] ?? '');
@@ -13,6 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $bio = trim($_POST['bio'] ?? '');
     $experienceYears = (int) ($_POST['experience_years'] ?? 0);
     $hourlyRate = (float) ($_POST['hourly_rate'] ?? 0);
+    $instrumentIds = $_POST['instruments'] ?? [];
 
     // --- Validation ---
     if ($fullName === '') $errors[] = 'Full name is required.';
@@ -20,6 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (strlen($phone) < 9) $errors[] = 'A valid phone number is required.';
     if (strlen($password) < 6) $errors[] = 'Password must be at least 6 characters.';
     if (!in_array($role, ['student', 'instructor'], true)) $errors[] = 'Invalid role selected.';
+    if ($role === 'instructor' && empty($instrumentIds)) $errors[] = 'Select at least one instrument you teach.';
 
     if (empty($errors)) {
         try {
@@ -37,7 +42,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $user = new Student($fullName, $email);
                 }
 
-                if ($user->register($phone, $password)) {
+                $registered = ($role === 'instructor')
+                    ? $user->register($phone, $password, $instrumentIds)
+                    : $user->register($phone, $password);
+
+                if ($registered) {
                     $success = true;
                 } else {
                     $errors[] = 'Registration failed. Please try again.';
@@ -104,6 +113,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     <label for="hourly_rate">Hourly rate (TZS)</label>
                     <input type="number" name="hourly_rate" id="hourly_rate" min="0" placeholder="e.g. 15000">
+
+                    <label>Instruments you teach</label>
+                    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:4px;">
+                        <?php foreach ($instrumentsList as $instrument): ?>
+                        <label style="display:flex; align-items:center; gap:6px; border:1px solid var(--border); border-radius:3px; padding:8px 12px; font-size:0.85rem; cursor:pointer; margin:0;">
+                            <input type="checkbox" name="instruments[]" value="<?= $instrument['instrument_id'] ?>" style="width:auto;">
+                            <?= htmlspecialchars($instrument['instrument_name']) ?>
+                        </label>
+                        <?php endforeach; ?>
+                    </div>
                 </div>
 
                 <button type="submit">Create account</button>
