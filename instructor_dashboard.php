@@ -4,6 +4,31 @@ requireRole('instructor');
 
 $db = Database::getInstance()->getConnection();
 
+// Handle status updates (confirm / decline / mark completed).
+// Ownership is verified via the instructors -> users join so an
+// instructor can only ever change their own bookings.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['booking_id'], $_POST['new_status'])) {
+    $allowed = ['confirmed', 'cancelled', 'completed'];
+    $newStatus = $_POST['new_status'];
+    $bookingId = (int) $_POST['booking_id'];
+
+    if (in_array($newStatus, $allowed, true)) {
+        $ownerCheck = $db->prepare(
+            "SELECT b.booking_id FROM bookings b
+             JOIN instructors ins ON b.instructor_id = ins.instructor_id
+             WHERE b.booking_id = :bid AND ins.user_id = :uid"
+        );
+        $ownerCheck->execute(['bid' => $bookingId, 'uid' => $_SESSION['user_id']]);
+
+        if ($ownerCheck->fetch()) {
+            $update = $db->prepare("UPDATE bookings SET status = :status WHERE booking_id = :bid");
+            $update->execute(['status' => $newStatus, 'bid' => $bookingId]);
+        }
+    }
+    header('Location: instructor_dashboard.php');
+    exit;
+}
+
 $stmt = $db->prepare(
     "SELECT b.booking_id, u.full_name AS student_name, i.instrument_name, b.session_date, b.status
      FROM bookings b
@@ -44,6 +69,16 @@ $totalEarnings = $totalStmt->fetchColumn();
         .logout { color: rgba(245,241,232,0.5); font-size: 0.85rem; text-decoration: none; }
         .earnings { background: rgba(201,162,39,0.1); border: 1px solid rgba(201,162,39,0.3); border-radius: 3px; padding: 14px 16px; margin-top: 16px; }
         .earnings .amount { font-family: 'Fraunces', serif; font-size: 1.6rem; color: var(--brass-soft); }
+        .status-pill { padding: 3px 10px; border-radius: 12px; font-size: 0.75rem; display: inline-block; }
+        .status-confirmed { background: rgba(62,98,89,0.25); color: #A9CBC1; }
+        .status-pending { background: rgba(201,162,39,0.2); color: var(--brass-soft); }
+        .status-completed { background: rgba(62,98,89,0.4); color: #cfe6de; }
+        .status-cancelled { background: rgba(196,72,60,0.2); color: #E8A79E; }
+        .action-btn { display: inline-block; padding: 5px 10px; border-radius: 3px; font-size: 0.75rem; border: 1px solid var(--border); background: transparent; color: var(--parchment); cursor: pointer; margin-right: 4px; font-family: 'Inter', sans-serif; }
+        .action-btn.confirm { border-color: rgba(62,98,89,0.6); color: #A9CBC1; }
+        .action-btn.decline { border-color: rgba(196,72,60,0.5); color: #E8A79E; }
+        .action-btn.complete { border-color: rgba(201,162,39,0.5); color: var(--brass-soft); }
+        .action-form { display: inline; }
     </style>
 </head>
 <body>
@@ -64,13 +99,33 @@ $totalEarnings = $totalStmt->fetchColumn();
             <p style="color: rgba(245,241,232,0.6); margin-top:16px;">No bookings yet.</p>
         <?php else: ?>
             <table>
-                <tr><th>Student</th><th>Instrument</th><th>Date</th><th>Status</th></tr>
+                <tr><th>Student</th><th>Instrument</th><th>Date</th><th>Status</th><th>Actions</th></tr>
                 <?php foreach ($bookings as $b): ?>
                 <tr>
                     <td><?= htmlspecialchars($b['student_name']) ?></td>
                     <td><?= htmlspecialchars($b['instrument_name']) ?></td>
                     <td><?= htmlspecialchars($b['session_date']) ?></td>
-                    <td><?= htmlspecialchars($b['status']) ?></td>
+                    <td><span class="status-pill status-<?= htmlspecialchars($b['status']) ?>"><?= htmlspecialchars($b['status']) ?></span></td>
+                    <td>
+                        <?php if ($b['status'] === 'pending'): ?>
+                            <form class="action-form" method="POST">
+                                <input type="hidden" name="booking_id" value="<?= $b['booking_id'] ?>">
+                                <input type="hidden" name="new_status" value="confirmed">
+                                <button type="submit" class="action-btn confirm">Confirm</button>
+                            </form>
+                            <form class="action-form" method="POST">
+                                <input type="hidden" name="booking_id" value="<?= $b['booking_id'] ?>">
+                                <input type="hidden" name="new_status" value="cancelled">
+                                <button type="submit" class="action-btn decline">Decline</button>
+                            </form>
+                        <?php elseif ($b['status'] === 'confirmed'): ?>
+                            <form class="action-form" method="POST">
+                                <input type="hidden" name="booking_id" value="<?= $b['booking_id'] ?>">
+                                <input type="hidden" name="new_status" value="completed">
+                                <button type="submit" class="action-btn complete">Mark completed</button>
+                            </form>
+                        <?php endif; ?>
+                    </td>
                 </tr>
                 <?php endforeach; ?>
             </table>
